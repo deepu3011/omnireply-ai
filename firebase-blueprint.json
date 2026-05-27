@@ -1,0 +1,139 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "User profile settings and subscription parameters",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string" },
+        "displayName": { "type": "string" },
+        "companyName": { "type": "string" },
+        "role": { "type": "string", "enum": ["Owner", "Admin", "Agent"] },
+        "geminiApiKey": { "type": "string" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["uid", "email", "createdAt"]
+    },
+    "Lead": {
+      "title": "Lead",
+      "description": "Prospects and customers synchronized across systems",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "email": { "type": "string" },
+        "phone": { "type": "string" },
+        "status": { "type": "string", "enum": ["New", "Interested", "Follow-up", "Converted", "Closed"] },
+        "source": { "type": "string", "enum": ["WhatsApp", "Instagram", "Facebook", "Website Chat"] },
+        "tags": { "type": "array" },
+        "notes": { "type": "string" },
+        "lastActive": { "type": "string" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["id", "name", "email", "phone", "status", "source", "notes", "lastActive", "createdAt"]
+    },
+    "Conversation": {
+      "title": "Conversation",
+      "description": "Unified communications threads of a prospect lead",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "customerName": { "type": "string" },
+        "channel": { "type": "string", "enum": ["WhatsApp", "Instagram", "Facebook", "Website Chat"] },
+        "lastMessage": { "type": "string" },
+        "lastMessageAt": { "type": "string" },
+        "priority": { "type": "string", "enum": ["Low", "Medium", "High"] },
+        "status": { "type": "string", "enum": ["Open", "Pending", "Resolved"] },
+        "assigneeId": { "type": "string" },
+        "leadId": { "type": "string" }
+      },
+      "required": ["id", "customerName", "channel", "lastMessage", "lastMessageAt", "priority", "status"]
+    },
+    "Message": {
+      "title": "Message",
+      "description": "Sub-resource messages belonging to conversation threads",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "conversationId": { "type": "string" },
+        "sender": { "type": "string", "enum": ["Customer", "Agent", "AI"] },
+        "text": { "type": "string" },
+        "timestamp": { "type": "string" }
+      },
+      "required": ["id", "conversationId", "sender", "text", "timestamp"]
+    },
+    "AutomationRule": {
+      "title": "AutomationRule",
+      "description": "Rules determining quick key auto responses triggered on patterns",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "trigger": { "type": "string" },
+        "type": { "type": "string", "enum": ["Auto Reply", "Create Lead", "Support Tag"] },
+        "action": { "type": "string" },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["id", "trigger", "type", "action", "isActive", "createdAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "Alert logs triggered on actions or lead capture actions",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "channel": { "type": "string" },
+        "isRead": { "type": "boolean" },
+        "timestamp": { "type": "string" }
+      },
+      "required": ["id", "title", "body", "isRead", "timestamp"]
+    },
+    "TeamMember": {
+      "title": "TeamMember",
+      "description": "Employee or agent roles roster definitions",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "role": { "type": "string", "enum": ["Admin", "Support Specialist", "Sales Associate"] },
+        "status": { "type": "string", "enum": ["Online", "Offline", "Away"] },
+        "avatarUrl": { "type": "string" },
+        "assignedConversationsCount": { "type": "number" }
+      },
+      "required": ["id", "name", "role", "status", "assignedConversationsCount"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "UserProfile",
+      "description": "User profiles database"
+    },
+    "/leads/{leadId}": {
+      "schema": "Lead",
+      "description": "Leads records"
+    },
+    "/conversations/{conversationId}": {
+      "schema": "Conversation",
+      "description": "Conversation thread state"
+    },
+    "/conversations/{conversationId}/messages/{messageId}": {
+      "schema": "Message",
+      "description": "Historical message logs in a thread"
+    },
+    "/automation_rules/{ruleId}": {
+      "schema": "AutomationRule",
+      "description": "Auto reply triggables"
+    },
+    "/notifications/{notificationId}": {
+      "schema": "Notification",
+      "description": "Operator notifications list"
+    },
+    "/team_members/{memberId}": {
+      "schema": "TeamMember",
+      "description": "Operator team member profile list of status"
+    }
+  }
+}

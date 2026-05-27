@@ -1,0 +1,153 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // Catch-all default safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Reusable, hardened global helpers
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128;
+    }
+    
+    function incoming() {
+      return request.resource.data;
+    }
+    
+    function existing() {
+      return resource.data;
+    }
+
+    // Entities Validations for Anti-Update-Gap and PII separation
+    function isValidUserProfile(data) {
+      return data.uid is string 
+        && data.email is string 
+        && (!('displayName' in data) || data.displayName == null || (data.displayName is string && data.displayName.size() <= 200))
+        && (!('companyName' in data) || data.companyName == null || (data.companyName is string && data.companyName.size() <= 200))
+        && (!('role' in data) || data.role == null || data.role == 'Owner' || data.role == 'Admin' || data.role == 'Agent')
+        && (!('geminiApiKey' in data) || data.geminiApiKey == null || (data.geminiApiKey is string && data.geminiApiKey.size() <= 500))
+        && data.createdAt is string;
+    }
+
+    function isValidLead(data) {
+      return data.id is string
+        && data.name is string && data.name.size() <= 200
+        && data.email is string && data.email.size() <= 200
+        && data.phone is string && data.phone.size() <= 100
+        && (data.status == 'New' || data.status == 'Interested' || data.status == 'Follow-up' || data.status == 'Converted' || data.status == 'Closed')
+        && (data.source == 'WhatsApp' || data.source == 'Instagram' || data.source == 'Facebook' || data.source == 'Website Chat')
+        && data.tags is list
+        && data.notes is string && data.notes.size() <= 2000
+        && data.lastActive is string
+        && data.createdAt is string;
+    }
+
+    function isValidConversation(data) {
+      return data.id is string
+        && data.customerName is string && data.customerName.size() <= 200
+        && (data.channel == 'WhatsApp' || data.channel == 'Instagram' || data.channel == 'Facebook' || data.channel == 'Website Chat')
+        && data.lastMessage is string && data.lastMessage.size() <= 5000
+        && data.lastMessageAt is string
+        && (data.priority == 'Low' || data.priority == 'Medium' || data.priority == 'High')
+        && (data.status == 'Open' || data.status == 'Pending' || data.status == 'Resolved')
+        && (!('assigneeId' in data) || data.assigneeId == null || data.assigneeId is string)
+        && (!('leadId' in data) || data.leadId == null || data.leadId is string);
+    }
+
+    function isValidMessage(data) {
+      return data.id is string
+        && data.conversationId is string
+        && (data.sender == 'Customer' || data.sender == 'Agent' || data.sender == 'AI')
+        && data.text is string && data.text.size() <= 5000
+        && data.timestamp is string;
+    }
+
+    function isValidAutomationRule(data) {
+      return data.id is string
+        && data.trigger is string && data.trigger.size() <= 200
+        && (data.type == 'Auto Reply' || data.type == 'Create Lead' || data.type == 'Support Tag')
+        && data.action is string && data.action.size() <= 5000
+        && data.isActive is bool
+        && data.createdAt is string;
+    }
+
+    function isValidNotification(data) {
+      return data.id is string
+        && data.title is string && data.title.size() <= 200
+        && data.body is string && data.body.size() <= 2000
+        && (!('channel' in data) || data.channel == null || data.channel is string)
+        && data.isRead is bool
+        && data.timestamp is string;
+    }
+
+    function isValidTeamMember(data) {
+      return data.id is string
+        && data.name is string && data.name.size() <= 200
+        && (data.role == 'Admin' || data.role == 'Support Specialist' || data.role == 'Sales Associate')
+        && (data.status == 'Online' || data.status == 'Offline' || data.status == 'Away')
+        && (!('avatarUrl' in data) || data.avatarUrl == null || data.avatarUrl is string)
+        && data.assignedConversationsCount is int;
+    }
+
+    // Match configurations with strict validations
+    match /users/{userId} {
+      allow read: if isSignedIn() && request.auth.uid == userId;
+      allow create: if isSignedIn() && request.auth.uid == userId 
+        && isValidUserProfile(incoming())
+        && incoming().uid == userId;
+      allow update: if isSignedIn() && request.auth.uid == userId
+        && isValidUserProfile(incoming())
+        && incoming().uid == userId
+        // Prevent self-assigned roles escalation
+        && (!('role' in incoming()) || !('role' in existing()) || incoming().role == existing().role);
+    }
+
+    match /leads/{leadId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && isValidId(leadId) && isValidLead(incoming()) && incoming().id == leadId;
+      allow update: if isSignedIn() && isValidId(leadId) && isValidLead(incoming()) && incoming().id == leadId;
+      allow delete: if isSignedIn() && isValidId(leadId);
+    }
+
+    match /conversations/{conversationId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && isValidId(conversationId) && isValidConversation(incoming()) && incoming().id == conversationId;
+      allow update: if isSignedIn() && isValidId(conversationId) && isValidConversation(incoming()) && incoming().id == conversationId;
+      allow delete: if isSignedIn() && isValidId(conversationId);
+
+      match /messages/{messageId} {
+        allow read: if isSignedIn();
+        allow create: if isSignedIn() && isValidId(messageId) && isValidMessage(incoming()) && incoming().id == messageId;
+        allow update: if isSignedIn() && isValidId(messageId) && isValidMessage(incoming()) && incoming().id == messageId;
+        allow delete: if isSignedIn() && isValidId(messageId);
+      }
+    }
+
+    match /automation_rules/{ruleId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && isValidId(ruleId) && isValidAutomationRule(incoming()) && incoming().id == ruleId;
+      allow update: if isSignedIn() && isValidId(ruleId) && isValidAutomationRule(incoming()) && incoming().id == ruleId;
+      allow delete: if isSignedIn() && isValidId(ruleId);
+    }
+
+    match /notifications/{notificationId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && isValidId(notificationId) && isValidNotification(incoming()) && incoming().id == notificationId;
+      allow update: if isSignedIn() && isValidId(notificationId) && isValidNotification(incoming()) && incoming().id == notificationId;
+      allow delete: if isSignedIn() && isValidId(notificationId);
+    }
+
+    match /team_members/{memberId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && isValidId(memberId) && isValidTeamMember(incoming()) && incoming().id == memberId;
+      allow update: if isSignedIn() && isValidId(memberId) && isValidTeamMember(incoming()) && incoming().id == memberId;
+      allow delete: if isSignedIn() && isValidId(memberId);
+    }
+  }
+}
